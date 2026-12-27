@@ -1,0 +1,73 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Coach">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><title>Coach</title><style>:root{color-scheme:light dark;--bg:#f4f6f3;--card:#fff;--ink:#18231d;--soft:#5b6860;--line:#dde3dc;--ride:#0f7a55;--run:#b4540a;--lift:#4b56b5}
+@media(prefers-color-scheme:dark){:root{--bg:#111713;--card:#1a221d;--ink:#eaf0eb;--soft:#a1aea5;--line:#2e3932;--ride:#4cc795;--run:#f0a05a;--lift:#a3acf5}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Segoe UI",sans-serif}
+main{max-width:460px;margin:0 auto;padding:28px 16px 48px}h1{font-size:30px;line-height:1.15;margin:0 0 4px;letter-spacing:-.02em}
+.sub,p{color:var(--soft)}.sub{margin:0 0 20px}h2{font-size:17px;margin:28px 0 8px}
+.targets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px}.targets div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.targets b{display:block;font-size:20px}.targets span,small{color:var(--soft);font-size:13px;font-weight:400}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+summary{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:12px;cursor:pointer;list-style:none;min-height:60px}
+summary::-webkit-details-marker{display:none}summary:focus-visible{outline:2px solid var(--ride);outline-offset:2px;border-radius:10px}
+summary small{display:block}.date,.what{font-weight:600}.eat{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.body{padding:4px 12px 12px}.body p{margin:4px 0}.session{padding:10px 0;border-top:1px solid var(--line)}
+.line{display:flex;justify-content:space-between;gap:12px}.ride b{color:var(--ride)}.run b{color:var(--run)}.lift b,.home b{color:var(--lift)}
+ul{margin:6px 0;padding-left:20px}.body .food{border-top:1px solid var(--line);padding-top:10px;margin-top:6px}.food b{color:var(--ink)}
+.why{margin:0;padding-left:20px;color:var(--soft)}.why li{margin-bottom:6px}
+em{font-style:normal;color:var(--ride);font-weight:600}.body .change{color:var(--ink);background:var(--bg);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;border-spacing:0;overflow:hidden}
+th,td{text-align:right;padding:8px 12px;font-variant-numeric:tabular-nums;font-weight:400}th:first-child,td:first-child{text-align:left}thead th{color:var(--soft);font-size:13px}tbody tr{border-top:1px solid var(--line)}
+tbody tr:first-child td{font-weight:600}h2+p{margin-top:0}
+main{padding-top:max(28px,env(safe-area-inset-top))}form{display:grid;gap:12px;margin-top:20px}label{font-weight:600}
+input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}#error{min-height:1.5em;margin:0;color:var(--run)}#status{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:20px}#status p{margin:0 0 10px}#status b{color:var(--ink)}#said:empty{display:none}#status #said{margin:10px 0 0}.taps{display:grid;grid-template-columns:1fr 1fr;gap:8px}.taps button{background:var(--bg);color:var(--ink);padding:11px 8px}.taps button:only-child{grid-column:1/-1}.taps button:disabled{opacity:.5}
+.stamp{font-size:13px;margin-top:28px}[hidden]{display:none}</style></head>
+<body><main id="plan" hidden></main><main id="door" hidden><h1>Coach</h1><p>Enter your passphrase to see your plan. You only need to do this once on this phone.</p>
+<form><label for="pass">Passphrase</label><input id="pass" type="password" autocomplete="current-password" required><button>Unlock</button><p id="error" role="alert"></p></form></main>
+<script>
+if (location.protocol === "http:" && location.hostname !== "localhost") location.protocol = "https:";
+const $ = (id) => document.getElementById(id), bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const memory = { get() { try { return localStorage.getItem("coach-key"); } catch { return null; } }, set(v) { try { localStorage.setItem("coach-key", v); } catch {} } };
+let box, shown;
+async function open_(raw) {
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const text = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(box.iv) }, key, bytes(box.data));
+  $("plan").innerHTML = new TextDecoder().decode(text); $("plan").hidden = false; $("door").hidden = true; shown = box.iv;
+}
+async function load() {
+  try { box = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json(); }
+  catch { if (!shown) { $("door").hidden = false; $("error").textContent = "Couldn't load your plan. Check your connection and reopen."; } return; }
+  if (box.iv === shown) return;
+  const saved = memory.get();
+  if (saved) try { return await open_(bytes(saved)); } catch {}
+  $("plan").hidden = true; $("door").hidden = false;
+}
+document.querySelector("form").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("error").textContent = "Unlocking...";
+  if (!box) { await load(); if (!box) return; }
+  try {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode($("pass").value.trim()), "PBKDF2", false, ["deriveBits"]);
+    const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytes(box.salt), iterations: box.rounds }, base, 256));
+    await open_(raw); memory.set(btoa(String.fromCharCode(...raw))); $("pass").value = ""; $("error").textContent = "";
+  } catch { $("error").textContent = "That passphrase didn't work. Try again."; }
+});
+$("plan").addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-status]"); if (!button) return;
+  const area = $("status"), { repo, ref, token } = area.dataset, before = shown;
+  const buttons = area.querySelectorAll("button"), say = (t) => { if ($("said")) $("said").textContent = t; };
+  buttons.forEach((b) => b.disabled = true); say("Sending...");
+  try {
+    const res = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/morning.yml/dispatches", {
+      method: "POST", headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" },
+      body: JSON.stringify({ ref, inputs: { status: button.dataset.status } }) });
+    if (!res.ok) throw new Error(res.status === 401 ? "The button's key has expired. Make a new STATUS_TOKEN." : "GitHub said no (code " + res.status + "). Check the STATUS_TOKEN permissions.");
+  } catch (err) { say(err.message.includes("STATUS_TOKEN") ? err.message : "Couldn't send that. Check your connection and try again."); buttons.forEach((b) => b.disabled = false); return; }
+  say("Got it. Your plan is updating, which usually takes a couple of minutes.");
+  for (let i = 0; i < 40 && shown === before; i++) { await new Promise((r) => setTimeout(r, 10000)); await load(); }
+  if (shown === before) { say("This is taking longer than usual. Reopen the app in a few minutes."); buttons.forEach((b) => b.disabled = false); }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+load();
+</script></body></html>
